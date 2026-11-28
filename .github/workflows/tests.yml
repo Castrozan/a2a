@@ -1,0 +1,26 @@
+name: Tests
+on: [push, pull_request]
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Castrozan/.dotfiles
+          ref: 46b80a0bf6221d07bfe9a89282e80c910a1710d8
+          path: .identity
+          sparse-checkout: |
+            agent-harness/servants
+            agent-harness/hooks/runtime/common
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest
+      - env:
+          PYTHONPATH: ${{ github.workspace }}/.identity/agent-harness/servants:${{ github.workspace }}/.identity/agent-harness/hooks/runtime/common
+        run: python -m pytest -q __tests__
