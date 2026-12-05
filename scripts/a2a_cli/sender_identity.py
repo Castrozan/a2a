@@ -12,10 +12,12 @@ SENDING_PANE_VARIABLES = ("HERDR_PANE_ID", "REX_BLOCK")
 
 def sending_directory_entry(agent_directory: dict) -> dict:
     agents_by_pane_identifier = {
-        agent.get("paneId"): agent for agent in agent_directory.values()
+        agent["paneId"]: agent
+        for agent in agent_directory.values()
+        if agent.get("paneId")
     }
     for variable in SENDING_PANE_VARIABLES:
-        agent = agents_by_pane_identifier.get(os.environ.get(variable) or None)
+        agent = agents_by_pane_identifier.get(os.environ.get(variable))
         if agent:
             return agent
     return {}

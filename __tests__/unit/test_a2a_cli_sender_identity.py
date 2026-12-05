@@ -16,6 +16,7 @@ SENDER_DIRECTORY = {
         "sessionId": "rex-reported-session",
     },
     "other-session": {"name": "other-session", "paneId": "w1:p3"},
+    "Gardas": {"name": "Gardas", "servant": "Gardas", "harness": "grok"},
 }
 
 
