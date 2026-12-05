@@ -1,13 +1,20 @@
-import json
-import subprocess
-
 import pytest
 from a2a_cli import sender_identity
 from a2a_cli.peer_transport import PeerRequestFailure
 from catalog import select_servant_for_session
 
+REX_BLOCK = "block:01a247bb-125b-77c0-859b-e52f21091eba"
 SENDER_DIRECTORY = {
-    "sender-session": {"name": "sender-session", "paneId": "w1:p2"},
+    "sender-session": {
+        "name": "sender-session",
+        "paneId": "w1:p2",
+        "sessionId": "reported-session",
+    },
+    "rex-session": {
+        "name": "rex-session",
+        "paneId": REX_BLOCK,
+        "sessionId": "rex-reported-session",
+    },
     "other-session": {"name": "other-session", "paneId": "w1:p3"},
 }
 
@@ -17,6 +24,7 @@ def isolated_sender_environment(monkeypatch, tmp_path):
     for variable in (
         "CODEX_THREAD_ID",
         "HERDR_PANE_ID",
+        "REX_BLOCK",
         "CLAWDE_AGENT_NAME",
         "CLAWDE_AGENTS_DIRECTORY",
         "OPENCLAW_GATEWAY_PORT",
@@ -25,52 +33,36 @@ def isolated_sender_environment(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
 
 
-def test_codex_uses_its_native_thread_identity_without_a_pane_request(monkeypatch):
+def test_codex_native_thread_identity_wins_over_the_directory(monkeypatch):
     monkeypatch.setenv("CODEX_THREAD_ID", "native-codex-thread")
-
-    def reject_request(*arguments, **options):
-        pytest.fail("a native session identifier needs no pane request")
-
-    monkeypatch.setattr(sender_identity.subprocess, "run", reject_request)
+    monkeypatch.setenv("HERDR_PANE_ID", "w1:p2")
 
     assert (
-        sender_identity.resolve_sender_name({})
+        sender_identity.resolve_sender_name(SENDER_DIRECTORY)
         == select_servant_for_session("native-codex-thread")["name"]
     )
 
 
-@pytest.mark.parametrize("harness", ["claude", "codex", "opencode"])
-def test_other_harnesses_use_the_session_reported_for_the_sending_pane(
-    harness, monkeypatch
+@pytest.mark.parametrize(
+    "pane_variables,session_identifier",
+    [
+        ({"HERDR_PANE_ID": "w1:p2"}, "reported-session"),
+        ({"REX_BLOCK": REX_BLOCK}, "rex-reported-session"),
+        (
+            {"HERDR_PANE_ID": "w9:closed", "REX_BLOCK": REX_BLOCK},
+            "rex-reported-session",
+        ),
+    ],
+)
+def test_the_sending_pane_takes_the_session_the_daemon_reports_for_it(
+    pane_variables, session_identifier, monkeypatch
 ):
-    monkeypatch.setenv("HERDR_PANE_ID", "w1:p2")
-
-    def read_pane(arguments, **options):
-        assert arguments == ["herdr", "pane", "get", "w1:p2"]
-        assert options["timeout"] == 1.0
-        return subprocess.CompletedProcess(
-            arguments,
-            0,
-            json.dumps(
-                {
-                    "result": {
-                        "pane": {
-                            "agent_session": {
-                                "agent": harness,
-                                "kind": "id",
-                                "value": "reported-session",
-                            }
-                        }
-                    }
-                }
-            ),
-        )
-
-    monkeypatch.setattr(sender_identity.subprocess, "run", read_pane)
+    for variable, value in pane_variables.items():
+        monkeypatch.setenv(variable, value)
 
     assert (
         sender_identity.resolve_sender_name(SENDER_DIRECTORY)
-        == select_servant_for_session("reported-session")["name"]
+        == select_servant_for_session(session_identifier)["name"]
     )
 
 
@@ -81,22 +73,10 @@ def test_a_background_agent_keeps_its_name_despite_an_inherited_thread(monkeypat
     assert sender_identity.resolve_sender_name({}) == "steward"
 
 
-@pytest.mark.parametrize("harness", ["pi", "hermes", "unassigned"])
-def test_harnesses_without_servants_use_their_session_name(harness, monkeypatch):
-    monkeypatch.setenv("HERDR_PANE_ID", "w1:p2")
-    session_metadata = {"agent": harness, "kind": "id", "value": "unassigned-session"}
-    response_text = json.dumps(
-        {"result": {"pane": {"agent_session": session_metadata}}}
-    )
-    monkeypatch.setattr(
-        sender_identity.subprocess,
-        "run",
-        lambda *arguments, **options: subprocess.CompletedProcess(
-            arguments, 0, response_text
-        ),
-    )
+def test_a_pane_without_a_reported_session_uses_its_directory_name(monkeypatch):
+    monkeypatch.setenv("HERDR_PANE_ID", "w1:p3")
 
-    assert sender_identity.resolve_sender_name(SENDER_DIRECTORY) == "sender-session"
+    assert sender_identity.resolve_sender_name(SENDER_DIRECTORY) == "other-session"
 
 
 @pytest.mark.parametrize("marker", ["OPENCLAW_GATEWAY_PORT", "CLAWDE_AGENT_NAME"])
@@ -104,34 +84,6 @@ def test_agents_without_a_servant_use_their_own_directory_name(marker, monkeypat
     monkeypatch.setenv(marker, "1234" if marker == "OPENCLAW_GATEWAY_PORT" else "")
     monkeypatch.setenv("CODEX_THREAD_ID", "parent-thread")
     monkeypatch.setenv("HERDR_PANE_ID", "w1:p2")
-
-    assert sender_identity.resolve_sender_name(SENDER_DIRECTORY) == "sender-session"
-
-
-@pytest.mark.parametrize(
-    "response_text",
-    [
-        "invalid json",
-        "null",
-        "[]",
-        "{}",
-        '{"result": {"pane": {"agent_session": null}}}',
-        '{"result": {"pane": {"agent_session": {"agent": "claude", "kind": "path", "value": "file"}}}}',
-        '{"result": {"pane": {"agent_session": {"agent": "claude", "kind": "id", "value": ""}}}}',
-        '{"result": {"pane": {"agent_session": {"agent": "claude", "kind": "id", "value": 12}}}}',
-    ],
-)
-def test_unusable_pane_identity_falls_back_to_the_sending_session_name(
-    response_text, monkeypatch
-):
-    monkeypatch.setenv("HERDR_PANE_ID", "w1:p2")
-    monkeypatch.setattr(
-        sender_identity.subprocess,
-        "run",
-        lambda *arguments, **options: subprocess.CompletedProcess(
-            arguments, 0, response_text
-        ),
-    )
 
     assert sender_identity.resolve_sender_name(SENDER_DIRECTORY) == "sender-session"
 

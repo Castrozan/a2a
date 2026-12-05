@@ -1,79 +1,49 @@
 from __future__ import annotations
 
-import json
 import os
-import subprocess
 
 from catalog import select_servant_for_session
 from interactive_session_detection import is_clawde_background_agent_session
 
-from .peer_identity import harness_session_identifier
 from .peer_transport import PeerRequestFailure
 
-PANE_REQUEST_TIMEOUT_SECONDS = 1.0
+SENDING_PANE_VARIABLES = ("HERDR_PANE_ID", "REX_BLOCK")
 
 
-def session_identifier_from_pane_response(response_text: str) -> str | None:
-    try:
-        session = json.loads(response_text)["result"]["pane"]["agent_session"]
-    except (ValueError, KeyError, TypeError):
-        return None
-    return harness_session_identifier(session)
+def sending_directory_entry(agent_directory: dict) -> dict:
+    agents_by_pane_identifier = {
+        agent.get("paneId"): agent for agent in agent_directory.values()
+    }
+    for variable in SENDING_PANE_VARIABLES:
+        agent = agents_by_pane_identifier.get(os.environ.get(variable) or None)
+        if agent:
+            return agent
+    return {}
 
 
-def read_sending_session_identifier(pane_identifier: str) -> str | None:
-    try:
-        response = subprocess.run(
-            ["herdr", "pane", "get", pane_identifier],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=PANE_REQUEST_TIMEOUT_SECONDS,
-        )
-        if response.returncode != 0:
-            return None
-        return session_identifier_from_pane_response(response.stdout)
-    except (OSError, subprocess.TimeoutExpired, ValueError):
-        return None
+def sending_session_identifier(sending_entry: dict) -> str | None:
+    native_session_identifier = os.environ.get("CODEX_THREAD_ID")
+    if native_session_identifier:
+        return native_session_identifier
+    session_identifier = sending_entry.get("sessionId")
+    return session_identifier if isinstance(session_identifier, str) else None
 
 
-def sending_session_identifier(pane_identifier: str | None) -> str | None:
-    session_identifier = os.environ.get("CODEX_THREAD_ID")
-    if session_identifier:
-        return session_identifier
-    if not pane_identifier:
-        return None
-    return read_sending_session_identifier(pane_identifier)
-
-
-def interactive_sender_name(pane_identifier: str | None) -> str | None:
+def interactive_sender_name(sending_entry: dict) -> str | None:
     if os.environ.get("OPENCLAW_GATEWAY_PORT") or is_clawde_background_agent_session():
         return None
-    session_identifier = sending_session_identifier(pane_identifier)
+    session_identifier = sending_session_identifier(sending_entry)
     if not session_identifier:
         return None
     return select_servant_for_session(session_identifier)["name"]
-
-
-def directory_sender_name(
-    agent_directory: dict, pane_identifier: str | None
-) -> str | None:
-    if not pane_identifier:
-        return None
-    for agent in agent_directory.values():
-        if agent.get("paneId") == pane_identifier and agent.get("name"):
-            return agent["name"]
-    return None
 
 
 def resolve_sender_name(agent_directory: dict) -> str:
     background_agent_name = os.environ.get("CLAWDE_AGENT_NAME")
     if background_agent_name:
         return background_agent_name
-    pane_identifier = os.environ.get("HERDR_PANE_ID")
-    sender_name = interactive_sender_name(pane_identifier) or directory_sender_name(
-        agent_directory, pane_identifier
-    )
+    sending_entry = sending_directory_entry(agent_directory)
+    sender_name = interactive_sender_name(sending_entry) or sending_entry.get("name")
     if not sender_name:
         raise PeerRequestFailure(
             "cannot identify the sender; use --sender with your current Servant "
