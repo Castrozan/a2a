@@ -9,7 +9,9 @@ let
       python3 -m compileall -q $out
     '';
   pythonPath = pkgs.lib.concatStringsSep ":" (
-    map (path: "${compiledPythonSources path}") ([ ./scripts ] ++ identityPythonPaths)
+    map (pkgs.liveCheckoutPath or (path: "${compiledPythonSources path}")) (
+      [ ./scripts ] ++ identityPythonPaths
+    )
   );
 in
 pkgs.writeShellScriptBin "a2a" ''
