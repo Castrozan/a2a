@@ -27,13 +27,35 @@ from .peer_transport import (
 PEER_TARGET_HELP = "peer name, paneId, Servant name, or harness session id"
 
 
+OVERVIEW = """Talk to any agent session on this machine.
+
+  a2a list                  live sessions: name, Servant, harness, pane, session id, title
+  a2a send NAME 'TEXT'      deliver TEXT and print a task id without waiting
+  a2a ask NAME 'TEXT'       deliver TEXT, wait for the answer and print it; --timeout-seconds N
+  a2a status NAME TASK      read one task
+  a2a cancel NAME TASK      interrupt one task and every other task in the same turn
+  a2a notify NAME 'TEXT' --sender YOU   deliver TEXT once the session is idle
+  a2a inbox NAME            read notifications; a2a ack NAME ID acknowledges one
+  a2a whoami                the name your messages are signed with
+  a2a fleet                 evidence and dispatch across machines; see a2a fleet --help
+
+NAME is a session name, Servant, pane id or session id. Names move and two sessions can share a Servant, so run
+a2a list right before sending. Text sent to a busy session is typed into its current turn.
+
+For another machine run a2a there over ssh with --sender YOU. Never expose the daemon's port: it has no login."""
+
+
 def build_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="a2a",
-        description="Talk to any agent session on this machine over HTTP, without loading an MCP.",
+        usage="a2a COMMAND [ARGUMENTS]",
+        description=OVERVIEW,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--daemon", default=DEFAULT_DAEMON_ENDPOINT)
-    subcommands = parser.add_subparsers(dest="command", required=True)
+    subcommands = parser.add_subparsers(
+        dest="command", required=True, prog="a2a", help=argparse.SUPPRESS
+    )
 
     list_parser = subcommands.add_parser(
         "list", help="every agent session the daemon is currently attached to"
