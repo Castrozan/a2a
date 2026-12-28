@@ -68,9 +68,9 @@ def signed_input_text(
         raise PeerRequestFailure("task text must not be empty")
     if sender_name is None:
         sender_name = resolve_sender_name(agent_directory)
-    signature = f" — {validated_sender_name(sender_name)}"
-    return (
-        input_text
-        if input_text.rstrip().endswith(signature)
-        else f"{input_text}{signature}"
+    name = validated_sender_name(sender_name)
+    signature = f" — {name}"
+    already_signed = input_text.startswith(f"[{name}]") or input_text.rstrip().endswith(
+        signature
     )
+    return input_text if already_signed else f"{input_text}{signature}"
