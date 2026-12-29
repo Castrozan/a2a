@@ -1,0 +1,1 @@
+{"does":"a2a send, notify, inbox and acknowledge wait up to a minute for the daemon's answer. The daemon keeps typing a message after a client gives up, so a ten second timeout reported delivered lines as failed and the avatar wake resent them.","paths":["scripts/a2a_cli/peer_transport.py"]}
