@@ -14,7 +14,6 @@ from .commands import (
     command_status,
     command_whoami,
 )
-from .fleet.cli import add_parser as add_fleet_parser
 from .peer_identity import with_peer_identities
 from .peer_transport import (
     DEFAULT_ANSWER_TIMEOUT_SECONDS,
@@ -37,7 +36,6 @@ OVERVIEW = """Talk to any agent session on this machine.
   a2a notify NAME 'TEXT' --sender YOU   deliver TEXT once the session is idle
   a2a inbox NAME            read notifications; a2a ack NAME ID acknowledges one
   a2a whoami                the name your messages are signed with
-  a2a fleet                 evidence and dispatch across machines; see a2a fleet --help
 
 NAME is a session name, Servant, pane id or session id. Names move and two sessions can share a Servant, so run
 a2a list right before sending. Text sent to a busy session is typed into its current turn.
@@ -128,14 +126,11 @@ def build_argument_parser() -> argparse.ArgumentParser:
         "--sender", help="explicit Servant or session name to validate and print"
     )
     whoami_parser.set_defaults(handler=command_whoami)
-    add_fleet_parser(subcommands)
     return parser
 
 
 def main() -> int:
     arguments = build_argument_parser().parse_args()
-    if arguments.command == "fleet":
-        return arguments.handler(arguments)
     try:
         return arguments.handler(
             arguments, with_peer_identities(read_agent_directory(arguments.daemon))

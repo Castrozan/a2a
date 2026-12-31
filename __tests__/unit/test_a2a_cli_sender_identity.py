@@ -24,7 +24,6 @@ SENDER_DIRECTORY = {
 def isolated_sender_environment(monkeypatch, tmp_path):
     for variable in (
         "CODEX_THREAD_ID",
-        "HERDR_PANE_ID",
         "REX_BLOCK",
         "CLAWDE_AGENT_NAME",
         "CLAWDE_AGENTS_DIRECTORY",
@@ -36,7 +35,7 @@ def isolated_sender_environment(monkeypatch, tmp_path):
 
 def test_codex_native_thread_identity_wins_over_the_directory(monkeypatch):
     monkeypatch.setenv("CODEX_THREAD_ID", "native-codex-thread")
-    monkeypatch.setenv("HERDR_PANE_ID", "w1:p2")
+    monkeypatch.setenv("REX_BLOCK", "w1:p2")
 
     assert (
         sender_identity.resolve_sender_name(SENDER_DIRECTORY)
@@ -44,26 +43,12 @@ def test_codex_native_thread_identity_wins_over_the_directory(monkeypatch):
     )
 
 
-@pytest.mark.parametrize(
-    "pane_variables,session_identifier",
-    [
-        ({"HERDR_PANE_ID": "w1:p2"}, "reported-session"),
-        ({"REX_BLOCK": REX_BLOCK}, "rex-reported-session"),
-        (
-            {"HERDR_PANE_ID": "w9:closed", "REX_BLOCK": REX_BLOCK},
-            "rex-reported-session",
-        ),
-    ],
-)
-def test_the_sending_pane_takes_the_session_the_daemon_reports_for_it(
-    pane_variables, session_identifier, monkeypatch
-):
-    for variable, value in pane_variables.items():
-        monkeypatch.setenv(variable, value)
+def test_the_sending_pane_takes_the_session_the_daemon_reports_for_it(monkeypatch):
+    monkeypatch.setenv("REX_BLOCK", REX_BLOCK)
 
     assert (
         sender_identity.resolve_sender_name(SENDER_DIRECTORY)
-        == select_servant_for_session(session_identifier)["name"]
+        == select_servant_for_session("rex-reported-session")["name"]
     )
 
 
@@ -75,7 +60,7 @@ def test_a_background_agent_keeps_its_name_despite_an_inherited_thread(monkeypat
 
 
 def test_a_pane_without_a_reported_session_uses_its_directory_name(monkeypatch):
-    monkeypatch.setenv("HERDR_PANE_ID", "w1:p3")
+    monkeypatch.setenv("REX_BLOCK", "w1:p3")
 
     assert sender_identity.resolve_sender_name(SENDER_DIRECTORY) == "other-session"
 
@@ -84,7 +69,7 @@ def test_a_pane_without_a_reported_session_uses_its_directory_name(monkeypatch):
 def test_agents_without_a_servant_use_their_own_directory_name(marker, monkeypatch):
     monkeypatch.setenv(marker, "1234" if marker == "OPENCLAW_GATEWAY_PORT" else "")
     monkeypatch.setenv("CODEX_THREAD_ID", "parent-thread")
-    monkeypatch.setenv("HERDR_PANE_ID", "w1:p2")
+    monkeypatch.setenv("REX_BLOCK", "w1:p2")
 
     assert sender_identity.resolve_sender_name(SENDER_DIRECTORY) == "sender-session"
 

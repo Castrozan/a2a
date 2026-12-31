@@ -7,7 +7,7 @@ from interactive_session_detection import is_clawde_background_agent_session
 
 from .peer_transport import PeerRequestFailure
 
-SENDING_PANE_VARIABLES = ("HERDR_PANE_ID", "REX_BLOCK")
+SENDING_PANE_VARIABLE = "REX_BLOCK"
 
 
 def sending_directory_entry(agent_directory: dict) -> dict:
@@ -16,11 +16,7 @@ def sending_directory_entry(agent_directory: dict) -> dict:
         for agent in agent_directory.values()
         if agent.get("paneId")
     }
-    for variable in SENDING_PANE_VARIABLES:
-        agent = agents_by_pane_identifier.get(os.environ.get(variable))
-        if agent:
-            return agent
-    return {}
+    return agents_by_pane_identifier.get(os.environ.get(SENDING_PANE_VARIABLE), {})
 
 
 def sending_session_identifier(sending_entry: dict) -> str | None:
