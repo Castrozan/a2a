@@ -3,6 +3,12 @@ from __future__ import annotations
 import argparse
 import sys
 
+from .announcement_commands import (
+    DEFAULT_ANNOUNCEMENT_HOURS,
+    command_announce,
+    command_announcements,
+    command_withdraw,
+)
 from .commands import (
     command_acknowledge,
     command_ask,
@@ -34,6 +40,8 @@ OVERVIEW = """Talk to any agent session on this machine.
   a2a status NAME TASK      read one task
   a2a cancel NAME TASK      interrupt one task and every other task in the same turn
   a2a notify NAME 'TEXT' --sender YOU   deliver TEXT once the session is idle
+  a2a announce 'TEXT'       tell every session on this machine, at its next tool call or prompt, without a turn
+  a2a announcements         announcements and who received them; a2a withdraw ID ends one
   a2a inbox NAME            read notifications; a2a ack NAME ID acknowledges one
   a2a whoami                the name your messages are signed with
 
@@ -126,6 +134,28 @@ def build_argument_parser() -> argparse.ArgumentParser:
         "--sender", help="explicit Servant or session name to validate and print"
     )
     whoami_parser.set_defaults(handler=command_whoami)
+    announce_parser = subcommands.add_parser(
+        "announce",
+        help="tell every session, open or new, once, inside work it already does",
+    )
+    announce_parser.add_argument("text")
+    announce_parser.add_argument("--sender", help="current Servant or session name")
+    announce_parser.add_argument(
+        "--hours",
+        type=float,
+        default=DEFAULT_ANNOUNCEMENT_HOURS,
+        help="how long sessions still receive it, normally 168",
+    )
+    announce_parser.set_defaults(handler=command_announce)
+    announcements_parser = subcommands.add_parser(
+        "announcements", help="list announcements and the sessions that received them"
+    )
+    announcements_parser.set_defaults(handler=command_announcements)
+    withdraw_parser = subcommands.add_parser(
+        "withdraw", help="stop delivering an announcement"
+    )
+    withdraw_parser.add_argument("announcement_id")
+    withdraw_parser.set_defaults(handler=command_withdraw)
     return parser
 
 
