@@ -1,0 +1,1 @@
+{"does":"a2a announce reaches every session on this machine, open or new, inside work it already does, never as a message costing each a turn. Its announcements module is in agent-harness hooks/runtime/common, which the a2a wrapper puts on PYTHONPATH.","paths":["scripts/a2a_cli/announcement_commands.py"]}
