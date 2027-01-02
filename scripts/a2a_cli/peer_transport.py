@@ -12,10 +12,27 @@ DIRECTORY_REQUEST_TIMEOUT_SECONDS = 5.0
 TASK_REQUEST_TIMEOUT_SECONDS = 60.0
 DEFAULT_ANSWER_TIMEOUT_SECONDS = 900.0
 POLL_INTERVAL_SECONDS = 2.0
+DAEMON_RESTART_SECONDS = 30.0
+SECONDS_BETWEEN_TRIES_AT_A_RESTARTING_DAEMON = 0.5
 
 
 class PeerRequestFailure(Exception):
     pass
+
+
+class DaemonNotListening(PeerRequestFailure):
+    pass
+
+
+def once_the_daemon_listens(request):
+    deadline_monotonic_seconds = time.monotonic() + DAEMON_RESTART_SECONDS
+    while True:
+        try:
+            return request()
+        except DaemonNotListening:
+            if time.monotonic() >= deadline_monotonic_seconds:
+                raise
+            time.sleep(SECONDS_BETWEEN_TRIES_AT_A_RESTARTING_DAEMON)
 
 
 def decoded_json_object(raw_body: bytes) -> dict | None:
@@ -51,7 +68,12 @@ def request_peer_json(
     except urllib.error.HTTPError as http_error:
         return http_error.code, decoded_json_object(http_error.read()) or {}
     except (urllib.error.URLError, TimeoutError, ConnectionError) as transport_failure:
-        raise PeerRequestFailure(
+        nobody_listened = isinstance(
+            getattr(transport_failure, "reason", transport_failure),
+            ConnectionRefusedError,
+        )
+        failure = DaemonNotListening if nobody_listened else PeerRequestFailure
+        raise failure(
             f"{url} is unreachable: {transport_failure}"
         ) from transport_failure
 
@@ -117,11 +139,15 @@ def resolve_peer_endpoint(agent_directory: dict, agent_target: str) -> str:
     return matches[0]["endpoint"].rstrip("/")
 
 
-def notify_peer(endpoint: str, claimed_sender: str, content: str) -> dict:
-    status_code, receipt = request_peer_json(
-        "POST",
-        f"{endpoint}/messages",
-        {"claimedSender": claimed_sender, "content": content},
+def notify_peer(
+    endpoint: str, claimed_sender: str, content: str, sending_entry: dict | None = None
+) -> dict:
+    message = {"claimedSender": claimed_sender, "content": content}
+    if sending_entry:
+        message["senderPaneId"] = sending_entry.get("paneId")
+        message["senderSessionId"] = sending_entry.get("sessionId")
+    status_code, receipt = once_the_daemon_listens(
+        lambda: request_peer_json("POST", f"{endpoint}/messages", message)
     )
     if status_code != 202:
         raise PeerRequestFailure(

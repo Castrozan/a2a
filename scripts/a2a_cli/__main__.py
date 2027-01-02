@@ -25,10 +25,12 @@ from .peer_transport import (
     DEFAULT_ANSWER_TIMEOUT_SECONDS,
     DEFAULT_DAEMON_ENDPOINT,
     PeerRequestFailure,
+    once_the_daemon_listens,
     read_agent_directory,
 )
 
 
+COMMANDS_THAT_OUTLAST_A_DAEMON_RESTART = frozenset({"ask", "notify", "send"})
 PEER_TARGET_HELP = "peer name, paneId, Servant name, or harness session id"
 
 
@@ -39,7 +41,8 @@ OVERVIEW = """Talk to any agent session on this machine.
   a2a ask NAME 'TEXT'       deliver TEXT, wait for the answer and print it; --timeout-seconds N
   a2a status NAME TASK      read one task
   a2a cancel NAME TASK      interrupt one task and every other task in the same turn
-  a2a notify NAME 'TEXT' --sender YOU   deliver TEXT once the session is idle
+  a2a notify NAME 'TEXT' --sender YOU   deliver TEXT when the session's turn ends, whatever runs in its background;
+                                    you get a message if it still waits after five minutes
   a2a announce 'TEXT'       tell every session on this machine, at its next tool call or prompt, without a turn
   a2a announcements         announcements and who received them; a2a withdraw ID ends one
   a2a inbox NAME            read notifications; a2a ack NAME ID acknowledges one
@@ -106,7 +109,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
 
     notify_parser = subcommands.add_parser(
         "notify",
-        help="queue peer messages for delivery when the agent is idle",
+        help="deliver a message when the agent's turn ends",
     )
     notify_parser.add_argument("agent", help=PEER_TARGET_HELP)
     notify_parser.add_argument("text")
@@ -159,11 +162,17 @@ def build_argument_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _agent_directory_for(arguments: argparse.Namespace) -> dict:
+    if arguments.command not in COMMANDS_THAT_OUTLAST_A_DAEMON_RESTART:
+        return read_agent_directory(arguments.daemon)
+    return once_the_daemon_listens(lambda: read_agent_directory(arguments.daemon))
+
+
 def main() -> int:
     arguments = build_argument_parser().parse_args()
     try:
         return arguments.handler(
-            arguments, with_peer_identities(read_agent_directory(arguments.daemon))
+            arguments, with_peer_identities(_agent_directory_for(arguments))
         )
     except PeerRequestFailure as failure:
         print(f"a2a: {failure}", file=sys.stderr)

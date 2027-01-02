@@ -16,6 +16,7 @@ from .peer_transport import (
 )
 from .sender_identity import (
     resolve_sender_name,
+    sending_directory_entry,
     signed_input_text,
     validated_sender_name,
 )
@@ -58,7 +59,15 @@ def command_send(arguments: argparse.Namespace, agent_directory: dict) -> int:
 
 def command_notify(arguments: argparse.Namespace, agent_directory: dict) -> int:
     endpoint = resolve_peer_endpoint(agent_directory, arguments.agent)
-    print(json.dumps(notify_peer(endpoint, arguments.sender, arguments.text), indent=2))
+    sending_entry = sending_directory_entry(agent_directory)
+    receipt = notify_peer(endpoint, arguments.sender, arguments.text, sending_entry)
+    print(json.dumps(receipt, indent=2))
+    if not sending_entry:
+        print(
+            "a2a: sent from outside a session on this machine, so nobody is told if "
+            f"it waits; a2a inbox {arguments.agent} shows it until it is delivered",
+            file=sys.stderr,
+        )
     return 0
 
 

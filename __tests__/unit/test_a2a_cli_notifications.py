@@ -87,3 +87,33 @@ def test_inbox_output_escapes_terminal_control_sequences(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "\x1b" not in output
     assert "\\u001b" in output
+
+
+def test_a_sending_session_is_named_so_it_can_be_told(monkeypatch):
+    messages = []
+
+    def record(method, url, payload=None):
+        messages.append(payload)
+        return 202, {}
+
+    monkeypatch.setattr(peer_transport, "request_peer_json", record)
+    peer_transport.notify_peer(
+        "http://owned/peer", "Semiramis", "done", {"paneId": "p2", "sessionId": "s2"}
+    )
+    assert messages[0]["senderPaneId"] == "p2"
+    assert messages[0]["senderSessionId"] == "s2"
+
+
+def test_a_restarting_daemon_is_waited_for(monkeypatch):
+    answers = [peer_transport.DaemonNotListening("restarting"), (202, {"id": "one"})]
+
+    def answer(*_):
+        reply = answers.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(peer_transport, "request_peer_json", answer)
+    monkeypatch.setattr(peer_transport.time, "sleep", lambda _: None)
+    receipt = peer_transport.notify_peer("http://owned/peer", "Semiramis", "done")
+    assert receipt == {"id": "one"}

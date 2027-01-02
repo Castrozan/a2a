@@ -1,0 +1,1 @@
+{"does":"a2a notify reaches a session when its turn ends, whatever still runs in its background, and the sending session gets a message when its own still waits after five minutes. Waiting minutes without knowing is a fault.","paths":["scripts/a2a_cli/commands.py","scripts/a2a_cli/peer_transport.py"]}
